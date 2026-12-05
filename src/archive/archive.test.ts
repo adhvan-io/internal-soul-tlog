@@ -219,3 +219,23 @@ test('parity: repeated update -- both implementations produce byte-identical res
   const jsBytes = fs.readFileSync(path.join(jsRoot, EXPECTED_ARCHIVE_RELATIVE_PATH));
   assert.equal(Buffer.compare(tsBytes, jsBytes), 0);
 });
+
+// ── F5b: an STH the path contract refuses writes nothing ─────────────────
+
+test('archive: an STH with an invalid timestamp or treeSize throws and writes nothing, inside or outside the root', (t) => {
+  const repoRoot = makeTempRepoRoot();
+  const outside = makeTempRepoRoot();
+  t.after(() => { fs.rmSync(repoRoot, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
+  seedUnwitnessedArchive(repoRoot);
+  const snapshot = () => fs.readdirSync(outside).length;
+  const sibling = path.join(outside, 'sth', 'x');
+  fs.mkdirSync(sibling, { recursive: true });
+  fs.writeFileSync(path.join(sibling, '42.json'), '{}\n');
+  const toOutside = path.relative(repoRoot, outside); // a timestamp that would reach the other directory if it were used as the folder
+  for (const bad of [{ ...FIXED_STH, timestamp: `${toOutside}/sth/x` }, { ...FIXED_STH, treeSize: `${toOutside}/sth/x/42` }, { ...FIXED_STH, timestamp: undefined }]) {
+    assert.throws(() => updateArchive(bad as never, WITNESS_SIGNATURE, WITNESS_KEY_ID, WITNESSED_AT, repoRoot), { name: 'ArchivePathError' });
+  }
+  assert.equal(fs.readFileSync(path.join(sibling, '42.json'), 'utf8'), '{}\n', 'the file outside the root is untouched');
+  assert.equal(snapshot(), 1);
+  assert.equal(fs.readFileSync(path.join(repoRoot, EXPECTED_ARCHIVE_RELATIVE_PATH), 'utf8'), EXPECTED_ARCHIVE_JSON_UNWITNESSED, 'and so is the archive');
+});

@@ -1,26 +1,44 @@
 /**
- * Byte-identical port of archivePathFor() from scripts/sign-sth.js. Pure:
- * given the same (sth, repoRoot), always produces the same path, no I/O.
+ * Derives the archive path sth/{YYYY-MM-DD}/{treeSize}.json. Pure: given the same (sth, repoRoot), always the same path, no I/O.
  *
- * Deliberately preserves two known quirks rather than fixing them (Stage 0
- * remains authoritative -- see test/witness.unit.test.js's DEFECT-labeled
- * tests):
- *   - a timestamp with no 'T' separator silently produces the whole string
- *     as the date folder name, instead of failing;
- *   - treeSize is interpolated as-is with no validation.
- * A genuinely missing/non-string timestamp still throws the same way
- * calling .split() on a non-string does in JavaScript -- SignedTreeHead's
- * `timestamp: string` type documents the contract, it doesn't change what
- * happens when a real value violates it at runtime.
+ * F5b contract (2026-12-05). This port used to reproduce three quirks of the original JavaScript implementation (scripts/sign-sth.js, kept unmodified as the
+ * parity oracle for everything else). They are now refused, because the path is built from fields of a response the witness reads from the API, and an
+ * unvalidated value could name a folder or file anywhere under (or, with "..", outside) the archive:
+ *
+ *   - a timestamp that is not an ISO 8601 date-time (YYYY-MM-DDTHH...), or whose date does not exist, throws ArchivePathError (was: the whole string became the
+ *     folder name, so a timestamp of "../../x" escaped the archive);
+ *   - a treeSize that is not a positive safe integer throws ArchivePathError (was: interpolated as-is);
+ *   - a missing or non-string timestamp throws ArchivePathError (was: a raw TypeError from .split()).
+ *
+ * The oracle keeps the old behaviour on purpose: test/witness.unit.test.js still labels those three as defects of the original. The two implementations agree on
+ * every valid STH (path.test.ts) and differ only on the inputs above, where this one refuses.
  */
 
 import * as path from 'node:path';
 import type { SignedTreeHead } from '../protocol/types.js';
 
+export class ArchivePathError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ArchivePathError';
+  }
+}
+
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T/;
+
 export function archivePathFor(sth: SignedTreeHead, repoRoot: string): string {
-  // String.split() on a string always yields at least one element -- the
-  // `= ''` default is structurally unreachable, present only to satisfy
-  // noUncheckedIndexedAccess without an `as`/`!` assertion.
-  const [dateStr = ''] = sth.timestamp.split('T');
-  return path.join(repoRoot, 'sth', dateStr, `${sth.treeSize}.json`);
+  const timestamp: unknown = sth.timestamp;
+  if (typeof timestamp !== 'string' || !DATE_TIME.test(timestamp)) {
+    throw new ArchivePathError('archive path: the timestamp must be an ISO 8601 date-time (YYYY-MM-DDTHH:MM:SS...)');
+  }
+  const dateStr = timestamp.slice(0, 10);
+  const parsed = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dateStr) {
+    throw new ArchivePathError('archive path: the timestamp\'s date does not exist');
+  }
+  const size: unknown = sth.treeSize;
+  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 1) {
+    throw new ArchivePathError('archive path: treeSize must be a positive integer');
+  }
+  return path.join(repoRoot, 'sth', dateStr, `${size}.json`);
 }
