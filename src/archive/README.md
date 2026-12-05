@@ -31,17 +31,17 @@ idempotently — nothing about *whether* it should be written.
 timestamp → path calculation can be reasoned about and tested in complete
 isolation from serialization or file access.
 
-Two known quirks are preserved exactly, not fixed (Stage 0 remains
-authoritative):
+**Contract (F5b, 2026-12-05).** The JavaScript original had three quirks, which this module no longer reproduces: a timestamp with no `T` became the
+whole date folder; `treeSize` was interpolated unvalidated; a missing timestamp threw a raw `TypeError`. Because the path is built from fields of an API
+response, an unvalidated value (a timestamp of `../../x`) could name a place outside the archive. `archivePathFor` now throws `ArchivePathError` for:
 
-- a timestamp with no `T` separator silently becomes the whole string used
-  as the date folder name (no error, just a wrong-looking path);
-- `treeSize` is interpolated into the filename with no validation.
+- a timestamp that is not an ISO 8601 date-time (`YYYY-MM-DDTHH...`) or whose date does not exist (`2020-02-30`);
+- a `treeSize` that is not a positive safe integer;
+- a missing or non-string timestamp.
 
-A timestamp that's missing/non-string at runtime (despite the
-`SignedTreeHead` type saying `timestamp: string`) still throws exactly the
-way calling `.split()` on a non-string does in JavaScript — the type
-documents the contract; it doesn't change what a real violation does.
+For every valid STH the path equals the oracle's. `scripts/sign-sth.js` is unmodified and still has the three quirks (its `test/witness.unit.test.js`
+tests keep their `DEFECT` labels as documentation of the original); `path.test.ts` asserts both the agreement on valid input and the divergence. `updateArchive`
+lets the error propagate and writes nothing.
 
 ## Serialization contract (byte-identical)
 
