@@ -63,6 +63,9 @@ jobs:
 
       - name: Co-sign STH and update archive
         env:
+          # The signer refuses to start without one of development, test, staging or production.
+          # Development until a staging environment exists (SIG-QA-007).
+          SWALL_ENV:           development
           WITNESS_PRIVATE_KEY: ${{ secrets.WITNESS_PRIVATE_KEY }}
           SWALL_API_BASE:      ${{ vars.SWALL_API_BASE }}
           SWALL_AUTHORITY_PUBLIC_KEY: ${{ vars.SWALL_AUTHORITY_PUBLIC_KEY }}
