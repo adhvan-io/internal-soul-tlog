@@ -91,6 +91,26 @@ The witness public key is published at:
 
 The signing workflow is `.github/workflows/witness.yml` in this repo. The `WITNESS_PRIVATE_KEY` lives in GitHub Actions Secrets and is never exposed.
 
+## Running the witness by hand
+
+The signer is a plain Node program, so it can run on your own machine instead of GitHub Actions. This is the way to run it while the API is offline or while hosted Actions is unavailable. Do not register a self-hosted runner for this repository: it is public, and a fork pull request could run code on that machine.
+
+```
+npm ci && npm run build
+export SWALL_ENV=development        # required: development, test, staging or production
+export SWALL_API_BASE=<base URL of the SWALL API>
+export WITNESS_PRIVATE_KEY=<base64url raw 32-byte Ed25519 private key>
+export SWALL_AUTHORITY_PUBLIC_KEY=<base64url raw authority public key>   # optional pin
+export SWALL_LOG_PATH=/swall/trust/log                                   # optional, default /swall/log
+node dist/cli/sign-sth.js
+```
+
+Run it from the repository root. The signer fetches the authority identity, checks the authority signature and that the head extends the last one it co-signed, co-signs, and posts the signature to the API. It then adds the witness signature to the archive file `sth/<date>/<treeSize>.json`, but only if the API has already committed that file. Commit the result by hand with `git add sth/`, as the workflow does.
+
+Keep `WITNESS_PRIVATE_KEY` on your own machine and out of shell history; it is the same key the workflow reads from Actions secrets.
+
+To try it without any real key, run a throwaway local API with a synthetic witness key (`WITNESS_PUBLIC_KEY` on the API), a synthetic authority key and its own storage. Against such an API the signer verifies the authority signature, co-signs, and the API accepts the signature. A second run reports "already co-signed". With a local API the archive file does not exist, so the signature is stored with the API only and the signer says so.
+
 ## Why a public witness?
 
 A transparency log is only useful if its append-only property is independently verifiable. The authority signature proves the SWALL server signed a given tree head. The witness signature proves a **separate process** (this GitHub Actions workflow, auditable by anyone, but still operated by SWALL) also saw and validated that tree head. Together they make silent log equivocation detectable.
