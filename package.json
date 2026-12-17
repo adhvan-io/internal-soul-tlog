@@ -21,7 +21,7 @@
     "start": "node dist/cli/sign-sth.js"
   },
   "dependencies": {
-    "json-canonicalize": "^1.0.6"
+    "json-canonicalize": "^3.0.1"
   },
   "devDependencies": {
     "@types/node": "20.19.43",
